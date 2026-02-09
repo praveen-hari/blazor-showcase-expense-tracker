@@ -42,14 +42,14 @@
                                 <div class='dlg-category-container'>
                                     <div>
                                         <SfDropDownList @ref="DropDownList" TValue="string" CssClass='Category' Placeholder='Select a Category' FloatLabelType='FloatLabelType.Always'
-                                                        TItem="CategoryData" DataSource='CategoryDataSource' @bind-Value="CategoryValue">
+                                                        TItem="CategoryData" DataSource='CategoryDataSource' @bind-Value="CategoryValue" ZIndex="10000">
                                             <DropDownListFieldSettings Text="Category" Value="Category" IconCss="Class"></DropDownListFieldSettings>
                                         </SfDropDownList>
                                     </div>
                                 </div>
                                 <div class='dlg-amount-container'>
                                     <div>
-                                        <SfNumericTextBox TValue="double?" Placeholder='Enter a Amount' FloatLabelType='FloatLabelType.Always' Format="c2" Min="0" @bind-Value="Amount"></SfNumericTextBox>
+                                        <SfNumericTextBox TValue="double?" Placeholder='Enter a Amount' FloatLabelType='FloatLabelType.Always' Min="0" @bind-Value="Amount" Decimals="2" Step="1" ShowSpinButton="false"></SfNumericTextBox>
                                     </div>
                                 </div>
                             </div>
@@ -150,9 +150,9 @@
         await base.OnInitializedAsync();
         this.DialogHeader = "";
         this.Description = "";
-        this.DateValue = ExpenseDataService.EndDate;
-        this.MinDate = new DateTime(2019, 06, 01, 00, 00, 00);
-        this.MaxDate = new DateTime(2019, 11, 30, 23, 59, 59);
+        this.DateValue = DateTime.Now;
+        this.MinDate = DateTime.Now.AddYears(-5); // Allow dates up to 5 years in the past
+        this.MaxDate = DateTime.Now.AddYears(1); // Allow dates up to 1 year in the future
         this.CategoryDataSource = new List<CategoryData>();
         this.GridSelectedRecords = new List<ExpenseData>();
         this.CategoryDataSource = ExpenseDataService.CategoryExpenseData;
@@ -184,7 +184,7 @@
         this.ButtonContent = "Add";
         this.UniqueId = "T" + DateTime.Now.Ticks.ToString().Substring(12, 6);
         this.Amount = 0;
-        this.DateValue = this.TimeValue = ExpenseDataService.EndDate;
+        this.DateValue = this.TimeValue = DateTime.Now;
         this.Description = "";
         this.TransactionType = "Expense";
         this.PaymentMode = "Cash";
@@ -295,29 +295,81 @@
     /// <param name="args"></param>
     public async Task OnClickSave()
     {
-        var expenseData = new ExpenseData();
-        expenseData.UniqueId = this.UniqueId;
-        expenseData.TransactionType = this.TransactionType;
-        expenseData.DateTime = (this.DateValue == null ? ExpenseDataService.EndDate : (DateTime)this.DateValue).Date.Add((this.TimeValue == null ? ExpenseDataService.EndDate : (DateTime)this.TimeValue).TimeOfDay);
-        expenseData.Category = this.CategoryValue;
-        expenseData.PaymentMode = this.PaymentMode;
-        expenseData.Description = this.Description;
-        expenseData.Amount = (int)this.Amount;
-        expenseData.MonthShort = expenseData.DateTime.ToString("MMM");
-        expenseData.MonthFull = expenseData.DateTime.ToString("MMMM, yyyy");
-        expenseData.FormattedDate = expenseData.DateTime.ToString("MM/dd/yyyy hh:mm tt");
-        if (IsAdd)
+        // Input validation
+        if (string.IsNullOrWhiteSpace(this.UniqueId))
         {
-            ShowAddedMsg = true;
-            this.ContentRef.AddRecord(expenseData);
+            await DialogService.AlertAsync("Transaction ID is required.", "Validation Error");
+            return;
         }
-        else
+
+        if (string.IsNullOrWhiteSpace(this.CategoryValue))
         {
-            ShowSavedMsg = true;
-            this.ContentRef.UpdateRecord(expenseData);
+            await DialogService.AlertAsync("Please select a category.", "Validation Error");
+            return;
         }
-        await this.TransactionDialog.HideAsync();
-        this.ContentRef.UpdateTotalBalance();
+
+        if (this.Amount == null || this.Amount <= 0)
+        {
+            await DialogService.AlertAsync("Please enter a valid amount greater than zero.", "Validation Error");
+            return;
+        }
+
+        if (this.Amount > 1000000000)
+        {
+            await DialogService.AlertAsync("Amount cannot exceed 1 billion.", "Validation Error");
+            return;
+        }
+
+        if (this.DateValue == null || this.TimeValue == null)
+        {
+            await DialogService.AlertAsync("Please select both date and time.", "Validation Error");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(this.Description))
+        {
+            this.Description = "No description";
+        }
+        else if (this.Description.Length > 500)
+        {
+            await DialogService.AlertAsync("Description cannot exceed 500 characters.", "Validation Error");
+            return;
+        }
+
+        try
+        {
+            var expenseData = new ExpenseData();
+            expenseData.UniqueId = this.UniqueId;
+            expenseData.TransactionType = this.TransactionType;
+            expenseData.DateTime = (this.DateValue == null ? ExpenseDataService.EndDate : (DateTime)this.DateValue).Date.Add((this.TimeValue == null ? ExpenseDataService.EndDate : (DateTime)this.TimeValue).TimeOfDay);
+            expenseData.Category = this.CategoryValue ?? string.Empty;
+            expenseData.PaymentMode = this.PaymentMode;
+            expenseData.Description = this.Description ?? string.Empty;
+            expenseData.Amount = (int)this.Amount;
+            expenseData.MonthShort = expenseData.DateTime.ToString("MMM");
+            expenseData.MonthFull = expenseData.DateTime.ToString("MMMM, yyyy");
+            expenseData.FormattedDate = expenseData.DateTime.ToString("MM/dd/yyyy hh:mm tt");
+            
+            if (IsAdd)
+            {
+                this.ContentRef.AddRecord(expenseData);
+                ShowAddedMsg = true;
+            }
+            else
+            {
+                this.ContentRef.UpdateRecord(expenseData);
+                ShowSavedMsg = true;
+            }
+            
+            await this.TransactionDialog.HideAsync();
+            
+            // Force UI refresh
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            await DialogService.AlertAsync($"An error occurred while saving the transaction: {ex.Message}", "Error");
+        }
     }
 
     /// <summary>
@@ -328,7 +380,6 @@
     {
         var selectedIds = this.GridSelectedRecords.Select(s => s.UniqueId).ToList();
         this.ContentRef.RemoveRecord(selectedIds);
-        this.ContentRef.UpdateTotalBalance();
         await ContentRef.EnableToolbarItems();
     }
 

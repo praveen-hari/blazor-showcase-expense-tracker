@@ -159,7 +159,7 @@ else
         expenseD = commonData.Where(s => s.TransactionType == "Expense").ToList();
         expenseRS = expenseD.Sum(s => Convert.ToInt32(s.Amount));
         var totalBalance = CommonService.GetCurrencyVal(incomeRS - expenseRS);
-        ExpenseDataService.UpdateCurrentBalance(totalBalance);
+        ExpenseDataService.CurrentBalance = totalBalance;
     }
 
     private async void LoadData()

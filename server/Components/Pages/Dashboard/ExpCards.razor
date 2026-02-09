@@ -57,21 +57,34 @@
     /// </summary>
     public void RefreshCards(IEnumerable<ExpenseData> incomeData, IEnumerable<ExpenseData> expenseData)
     {
-        IncomeData = incomeData; ExpenseData = expenseData;
+        IncomeData = incomeData; 
+        ExpenseData = expenseData;
         UpdateCards();
+        StateHasChanged();
     }
+    
     private void UpdateCards()
     {
+        if (IncomeData == null || ExpenseData == null || ExpenseDataService == null)
+            return;
+            
         var incomeRS = 0;
         var expenseRS = 0;
+        
         //Calulates total income and sets to the Income card
         incomeRS = IncomeData.Sum(s => s.Amount);
         TotalIncome = CommonService.GetCurrencyVal(incomeRS);
+        
         //Calulates total expenses and sets to the Expenses card
         expenseRS = ExpenseData.Sum(s => s.Amount);
         TotalExpense = CommonService.GetCurrencyVal(expenseRS);
+        
         TotalBalance = CommonService.GetCurrencyVal(incomeRS - expenseRS);
-        TotalTransactions = CommonService.GetNumberVal(ExpenseDataService.CurrentExpenseData.Count());
-        ExpenseDataService.UpdateCurrentBalance(TotalBalance);
+        
+        var currentData = ExpenseDataService.CurrentExpenseData ?? new List<ExpenseData>();
+        TotalTransactions = CommonService.GetNumberVal(currentData.Count());
+        
+        // Update balance in service (no notification needed - we're displaying it)
+        ExpenseDataService.CurrentBalance = TotalBalance;
     }
 }

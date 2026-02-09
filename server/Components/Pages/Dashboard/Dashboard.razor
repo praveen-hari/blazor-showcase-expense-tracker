@@ -87,32 +87,97 @@ else{
     private IEnumerable<ExpenseData> ExpenseData;
     private List<TempExpenseData> TempExpenseDS;
     private List<TempExpenseData> TempIncomeDS;
-    private DateTime minDate = new DateTime(2019, 06, 01, 00, 00, 00);
-    private DateTime maxDate = new DateTime(2019, 11, 30, 23, 59, 59);
-    private DateTime lastMonthStart = new DateTime(2019, 10, 01, 00, 00, 00);
-    private DateTime lastMonthEnd = new DateTime(2019, 10, 31, 23, 59, 59);
-    private DateTime last3MonthStart = new DateTime(2019, 09, 01, 00, 00, 00);
-    private DateTime last3MonthEnd = new DateTime(2019, 11, 30, 23, 59, 59);
-    private DateTime allTimeStart = new DateTime(2019, 06, 01, 00, 00, 00);
-    private DateTime allTimeEnd = new DateTime(2019, 11, 30, 23, 58, 58);
+    private DateTime minDate;
+    private DateTime maxDate;
+    private DateTime lastMonthStart;
+    private DateTime lastMonthEnd;
+    private DateTime last3MonthStart;
+    private DateTime last3MonthEnd;
+    private DateTime allTimeStart;
+    private DateTime allTimeEnd;
     private bool isDataLoaded;
 
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
+        
+        // Subscribe to service changes
+        if (ExpenseDataService != null)
+        {
+            ExpenseDataService.OnDataChanged += OnDataChanged;
+        }
+        
+        InitializeDateRanges();
         InitializeData();
+    }
+
+    private void OnDataChanged()
+    {
+        // Refresh dashboard when data changes
+        InvokeAsync(() =>
+        {
+            InitializeData();
+            if (this.CardsRef != null)
+                this.CardsRef.RefreshCards(IncomeData, ExpenseData);
+            if (this.PieChartRef != null)
+                this.PieChartRef.RefreshPieChart(ExpenseData);
+            StateHasChanged();
+        });
+    }
+
+    private void InitializeDateRanges()
+    {
+        var now = DateTime.Now;
+        var currentYear = now.Year;
+        var currentMonth = now.Month;
+        
+        // Calculate date ranges dynamically based on expense data
+        if (ExpenseDataService?.ExpenseData != null && ExpenseDataService.ExpenseData.Any())
+        {
+            var allDates = ExpenseDataService.ExpenseData.Select(e => e.DateTime).OrderBy(d => d).ToList();
+            minDate = allDates.First().Date;
+            maxDate = now.Date.AddDays(1).AddSeconds(-1); // End of today
+        }
+        else
+        {
+            // Fallback to reasonable defaults
+            minDate = new DateTime(currentYear - 1, 1, 1);
+            maxDate = now.Date.AddDays(1).AddSeconds(-1);
+        }
+
+        // Last month
+        lastMonthStart = new DateTime(currentYear, currentMonth, 1).AddMonths(-1);
+        lastMonthEnd = new DateTime(currentYear, currentMonth, 1).AddSeconds(-1);
+
+        // Last 3 months
+        last3MonthStart = new DateTime(currentYear, currentMonth, 1).AddMonths(-3);
+        last3MonthEnd = new DateTime(currentYear, currentMonth, 1).AddMonths(1).AddSeconds(-1);
+
+        // All time
+        allTimeStart = minDate;
+        allTimeEnd = maxDate;
     }
 
     private void InitializeData()
     {
-        DateTime start = ExpenseDataService.StartDate; DateTime end = ExpenseDataService.EndDate;
-        var commonData = ExpenseDataService.ExpenseData.Where(s => s.DateTime >= start && s.DateTime <= end);
+        if (ExpenseDataService == null)
+        {
+            return;
+        }
+
+        DateTime start = ExpenseDataService.StartDate; 
+        DateTime end = ExpenseDataService.EndDate;
+        
+        var expenseData = ExpenseDataService.ExpenseData ?? new List<ExpenseData>();
+        var commonData = expenseData.Where(s => s.DateTime >= start && s.DateTime <= end);
         ExpenseDataService.SetCurrentData(commonData);
+        
         var ExpenseD = new List<ExpenseData>();
         var IncomeD = new List<ExpenseData>();
         TempExpenseDS = new List<TempExpenseData>();
         TempIncomeDS = new List<TempExpenseData>();
         var CurDateTime = new ExpenseData();
+        
         foreach (var data in commonData)
         {
             var tempData = new ExpenseData { Amount = data.Amount, Category = data.Category, DateTime = data.DateTime, Description = data.Description, FormattedDate = data.FormattedDate, MonthFull = data.MonthFull, MonthShort = data.MonthShort, PaymentMode = data.PaymentMode, TransactionType = data.TransactionType, UniqueId = data.UniqueId };
@@ -183,6 +248,11 @@ else{
 
     public void Dispose()
     {
+        // Unsubscribe from service changes
+        if (ExpenseDataService != null)
+        {
+            ExpenseDataService.OnDataChanged -= OnDataChanged;
+        }
         CardsRef = null;
         PieChartRef = null;
     }

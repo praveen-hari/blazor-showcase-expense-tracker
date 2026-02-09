@@ -11,11 +11,7 @@
     </NotFound>
 </Router>
 </CascadingValue>
-@code {
-    public ExpenseDataService ExpenseDataService { get; set; }
+@inject ExpenseDataService ExpenseDataService
 
-    protected override void OnInitialized()
-    {
-        ExpenseDataService = new ExpenseDataService();
-    }
+@code {
 }

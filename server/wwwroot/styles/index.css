@@ -258,10 +258,15 @@
 
 .image {
     background: url(./images/user.svg) no-repeat scroll 0 0 transparent;
+    background-position: center;
     background-position-x: center;
     height: 85px;
     width: 100%;
     background-size: 85px;
+    border-radius: 50%;
+    overflow: hidden;
+    margin: 0 auto;
+    max-width: 85px;
 }
 
 html body > .content {

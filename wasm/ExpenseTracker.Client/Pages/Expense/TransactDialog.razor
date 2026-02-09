@@ -42,14 +42,14 @@
                                 <div class='dlg-category-container'>
                                     <div>
                                         <SfDropDownList @ref="DropDownList" TValue="string" CssClass='Category' Placeholder='Select a Category' FloatLabelType='FloatLabelType.Always'
-                                                        TItem="CategoryData" DataSource='CategoryDataSource' @bind-Value="CategoryValue">
+                                                        TItem="CategoryData" DataSource='CategoryDataSource' @bind-Value="CategoryValue" ZIndex="10000">
                                             <DropDownListFieldSettings Text="Category" Value="Category" IconCss="Class"></DropDownListFieldSettings>
                                         </SfDropDownList>
                                     </div>
                                 </div>
                                 <div class='dlg-amount-container'>
                                     <div>
-                                        <SfNumericTextBox TValue="double?" Placeholder='Enter a Amount' FloatLabelType='FloatLabelType.Always' Format="c2" Min="0" @bind-Value="Amount"></SfNumericTextBox>
+                                        <SfNumericTextBox TValue="double?" Placeholder='Enter a Amount' FloatLabelType='FloatLabelType.Always' Min="0" @bind-Value="Amount" Decimals="2" Step="1" ShowSpinButton="false"></SfNumericTextBox>
                                     </div>
                                 </div>
                             </div>
@@ -150,9 +150,9 @@
         await base.OnInitializedAsync();
         this.DialogHeader = "";
         this.Description = "";
-        this.DateValue = ExpenseDataService.EndDate;
-        this.MinDate = new DateTime(2019, 06, 01, 00, 00, 00);
-        this.MaxDate = new DateTime(2019, 11, 30, 23, 59, 59);
+        this.DateValue = DateTime.Now;
+        this.MinDate = DateTime.Now.AddYears(-5); // Allow dates up to 5 years in the past
+        this.MaxDate = DateTime.Now.AddYears(1); // Allow dates up to 1 year in the future
         this.CategoryDataSource = new List<CategoryData>();
         this.GridSelectedRecords = new List<ExpenseData>();
         this.CategoryDataSource = ExpenseDataService.CategoryExpenseData;
@@ -184,7 +184,7 @@
         this.ButtonContent = "Add";
         this.UniqueId = "T" + DateTime.Now.Ticks.ToString().Substring(12, 6);
         this.Amount = 0;
-        this.DateValue = this.TimeValue = ExpenseDataService.EndDate;
+        this.DateValue = this.TimeValue = DateTime.Now;
         this.Description = "";
         this.TransactionType = "Expense";
         this.PaymentMode = "Cash";

@@ -84,8 +84,8 @@
     private List<string> categoryValue { get; set; } = new List<string>();
     private List<FilterCategory> filterCategoryList { get; set; } = new List<FilterCategory>();
     private string display = "display: none;";
-    private DateTime minDate = new DateTime(2019, 06, 01, 00, 00, 00);
-    private DateTime maxDate = new DateTime(2019, 11, 30, 23, 59, 59);
+    private DateTime minDate;
+    private DateTime maxDate;
     private bool sliderOpen;
 
     [CascadingParameter]
@@ -94,8 +94,27 @@
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
+        InitializeDateRanges();
         GetCategory();
         MinmaxAmount();
+    }
+
+    private void InitializeDateRanges()
+    {
+        var now = DateTime.Now;
+        
+        // Calculate date ranges dynamically based on expense data
+        if (ExpenseDataService?.ExpenseData != null && ExpenseDataService.ExpenseData.Any())
+        {
+            var allDates = ExpenseDataService.ExpenseData.Select(e => e.DateTime).OrderBy(d => d).ToList();
+            minDate = allDates.First().Date;
+            maxDate = now.Date.AddDays(1).AddSeconds(-1);
+        }
+        else
+        {
+            minDate = new DateTime(now.Year - 1, 1, 1);
+            maxDate = now.Date.AddDays(1).AddSeconds(-1);
+        }
     }
 
     protected override void OnAfterRender(bool firstRender)
@@ -142,18 +161,23 @@
     private void DateRangeChanged(RangePickerEventArgs<DateTime> args)
     {
         ExpenseDataService.SetDate(args.StartDate, args.EndDate);
+        ExpenseDataService.RecalculateBalance();
         UpdateGrid();
-        ContentRef.UpdateTotalBalance();
     }
 
     /** Gets the available category in-between the start and end date, for category filter dropdown */
     public void GetCategory()
     {
+        if (ExpenseDataService?.ExpenseData == null)
+            return;
+            
         var categoryList = new List<FilterCategory>();
-        DateTime start = ExpenseDataService.StartDate; DateTime end = ExpenseDataService.EndDate;
+        DateTime start = ExpenseDataService.StartDate; 
+        DateTime end = ExpenseDataService.EndDate;
+        
         foreach (var expenseData in ExpenseDataService.ExpenseData)
         {
-            if (expenseData.DateTime >= start && expenseData.DateTime <= end)
+            if (expenseData != null && expenseData.DateTime >= start && expenseData.DateTime <= end)
             {
                 categoryList.Add(new FilterCategory { Text = expenseData.Category, Value = expenseData.Category });
             }
@@ -165,9 +189,14 @@
     /** Gets the minimum and maximum amount from the datasource */
     public void MinmaxAmount()
     {
-        DateTime start = ExpenseDataService.StartDate; DateTime end = ExpenseDataService.EndDate;
-        IEnumerable<ExpenseData> expenseData = ExpenseDataService.ExpenseData.Where(s => s.DateTime >= start && s.DateTime <= end);
-        if (expenseData.Count() > 0)
+        if (ExpenseDataService?.ExpenseData == null)
+            return;
+            
+        DateTime start = ExpenseDataService.StartDate; 
+        DateTime end = ExpenseDataService.EndDate;
+        
+        var expenseData = ExpenseDataService.ExpenseData.Where(s => s.DateTime >= start && s.DateTime <= end);
+        if (expenseData.Any())
         {
             minAmount = expenseData.Min(s => s.Amount);
             maxAmount = expenseData.Max(s => s.Amount);
@@ -177,9 +206,15 @@
     /** Updates the Grid based on the filtered data source */
     public IEnumerable<ExpenseData> RefreshData()
     {
-        DateTime start = ExpenseDataService.StartDate; DateTime end = ExpenseDataService.EndDate;
+        if (ExpenseDataService?.ExpenseData == null)
+            return new List<ExpenseData>();
+            
+        DateTime start = ExpenseDataService.StartDate; 
+        DateTime end = ExpenseDataService.EndDate;
+        
         var expenseData = ExpenseDataService.ExpenseData.Where(s => s.DateTime >= start && s.DateTime <= end);
         ExpenseDataService.SetCurrentData(expenseData);
+        
         expenseData = expenseData.Where(s => s.Amount >= minAmount && s.Amount <= maxAmount);
         if (incomeChecked || expenseChecked)
         {

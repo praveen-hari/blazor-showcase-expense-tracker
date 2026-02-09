@@ -16,9 +16,9 @@
                     <div class='samplename'><h1>EXPENSE TRACKER</h1></div>
                 </div>
                 <div class="info align-center">
-                    <div class="image"></div>
+                    <div class="image" style="background-image: url('@ExpenseDataService.UserInfo.ProfilePicture');"></div>
                     <div class="content nameContent">
-                        <p class='name' id='user-name'>Nicholas Delacruz</p>
+                        <p class='name' id='user-name'>@ExpenseDataService.UserInfo.FullName</p>
                         <div class='wallet-container'>
                             <span style='height: 27px;' class='balance-align'>
                                 <img alt="Cash wallet" src="./styles/images/cash-wallet.svg" />
@@ -68,7 +68,7 @@
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
-        ExpenseDataService.OnChange += StateHasChanged;
+        ExpenseDataService.OnDataChanged += StateHasChanged;
     }
     private void OpenSidebar()
     {

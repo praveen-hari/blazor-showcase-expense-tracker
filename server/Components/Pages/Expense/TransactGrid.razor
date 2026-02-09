@@ -92,7 +92,12 @@
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
-        this.UpdateTotalBalance();
+        
+        // Subscribe to service changes
+        if (ExpenseDataService != null)
+        {
+            ExpenseDataService.OnDataChanged += OnDataChanged;
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -101,7 +106,30 @@
         {
             await base.OnAfterRenderAsync(firstRender);
             RenderGrid = true;
+            StateHasChanged();
+            
+            // Load initial grid data after render
+            await InvokeAsync(() =>
+            {
+                if (FilterRef != null)
+                {
+                    GridRefresh(FilterRef.RefreshData());
+                }
+            });
         }
+    }
+
+    private void OnDataChanged()
+    {
+        // Refresh grid when service data changes
+        InvokeAsync(() =>
+        {
+            if (FilterRef != null)
+            {
+                GridRefresh(FilterRef.RefreshData());
+            }
+            StateHasChanged();
+        });
     }
 
     internal async Task EnableToolbarItems()
@@ -165,8 +193,36 @@
     /// <param name="gridData"></param>
     public void AddRecord(ExpenseData gridData)
     {
-        ExpenseDataService.ExpenseData.Add(gridData);
-        this.GridRefresh(this.FilterRef.RefreshData());
+        if (gridData == null)
+            return;
+            
+        try
+        {
+            // Use database-persisting method if available (SqlExpenseDataService)
+            if (ExpenseDataService is SqlExpenseDataService sqlService)
+            {
+                sqlService.AddExpense(gridData);
+                // SqlExpenseDataService handles notification, recalculation, and updates
+            }
+            else
+            {
+                ExpenseDataService.ExpenseData.Add(gridData);
+                ExpenseDataService.RecalculateBalance();
+                ExpenseDataService.NotifyDataChanged();
+            }
+            
+            // Refresh grid and filters after data change
+            if (FilterRef != null)
+            {
+                FilterRef.GetCategory();
+                FilterRef.MinmaxAmount();
+                this.GridRefresh(FilterRef.RefreshData());
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error adding record: {ex.Message}");
+        }
     }
 
     /// <summary>
@@ -175,20 +231,48 @@
     /// <param name="gridData"></param>
     public void UpdateRecord(ExpenseData gridData)
     {
-        foreach (var data in ExpenseDataService.ExpenseData.Where(s => s.UniqueId == gridData.UniqueId))
+        if (gridData == null)
+            return;
+            
+        try
         {
-            data.UniqueId = gridData.UniqueId;
-            data.TransactionType = gridData.TransactionType;
-            data.DateTime = gridData.DateTime;
-            data.Category = gridData.Category;
-            data.PaymentMode = gridData.PaymentMode;
-            data.Description = gridData.Description;
-            data.Amount = gridData.Amount;
-            data.MonthShort = gridData.MonthShort;
-            data.MonthFull = gridData.MonthFull;
-            data.FormattedDate = gridData.FormattedDate;
+            // Use database-persisting method if available (SqlExpenseDataService)
+            if (ExpenseDataService is SqlExpenseDataService sqlService)
+            {
+                sqlService.UpdateExpense(gridData);
+                // SqlExpenseDataService handles notification, recalculation, and updates
+            }
+            else
+            {
+                foreach (var data in ExpenseDataService.ExpenseData.Where(s => s.UniqueId == gridData.UniqueId))
+                {
+                    data.UniqueId = gridData.UniqueId;
+                    data.TransactionType = gridData.TransactionType;
+                    data.DateTime = gridData.DateTime;
+                    data.Category = gridData.Category;
+                    data.PaymentMode = gridData.PaymentMode;
+                    data.Description = gridData.Description;
+                    data.Amount = gridData.Amount;
+                    data.MonthShort = gridData.MonthShort;
+                    data.MonthFull = gridData.MonthFull;
+                    data.FormattedDate = gridData.FormattedDate;
+                }
+                ExpenseDataService.RecalculateBalance();
+                ExpenseDataService.NotifyDataChanged();
+            }
+            
+            // Refresh grid and filters after data change
+            if (FilterRef != null)
+            {
+                FilterRef.GetCategory();
+                FilterRef.MinmaxAmount();
+                this.GridRefresh(FilterRef.RefreshData());
+            }
         }
-        this.GridRefresh(this.FilterRef.RefreshData());
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error updating record: {ex.Message}");
+        }
     }
 
     /// <summary>
@@ -197,13 +281,41 @@
     /// <param name="uniqueIds"></param>
     public void RemoveRecord(List<string> uniqueIds)
     {
-        foreach (var id in uniqueIds)
+        if (uniqueIds == null || !uniqueIds.Any())
+            return;
+            
+        try
         {
-            var index = ExpenseDataService.ExpenseData.FindIndex(s => s.UniqueId == id);
-            if (index > -1)
-                ExpenseDataService.ExpenseData.RemoveAt(index);
+            // Use database-persisting method if available (SqlExpenseDataService)
+            if (ExpenseDataService is SqlExpenseDataService sqlService)
+            {
+                sqlService.RemoveExpenses(uniqueIds);
+                // SqlExpenseDataService handles notification, recalculation, and updates
+            }
+            else
+            {
+                foreach (var id in uniqueIds)
+                {
+                    var index = ExpenseDataService.ExpenseData.FindIndex(s => s.UniqueId == id);
+                    if (index > -1)
+                        ExpenseDataService.ExpenseData.RemoveAt(index);
+                }
+                ExpenseDataService.RecalculateBalance();
+                ExpenseDataService.NotifyDataChanged();
+            }
+            
+            // Refresh grid and filters after data change
+            if (FilterRef != null)
+            {
+                FilterRef.GetCategory();
+                FilterRef.MinmaxAmount();
+                this.GridRefresh(FilterRef.RefreshData());
+            }
         }
-        this.GridRefresh(this.FilterRef.RefreshData());
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error removing records: {ex.Message}");
+        }
     }
 
     public void GridRefresh(IEnumerable<ExpenseData> gridData)
@@ -212,27 +324,13 @@
         StateHasChanged();
     }
 
-    /// <summary>
-    /// Update the totalBalance when grid data is updated
-    /// </summary>
-    public void UpdateTotalBalance()
-    {
-        int incomeRS = 0;
-        int expenseRS = 0;
-        List<ExpenseData> incomeD = new List<ExpenseData>();
-        List<ExpenseData> expenseD = new List<ExpenseData>();
-        var commonData = ExpenseDataService.CurrentExpenseData == null ? ExpenseDataService.ExpenseData.Where(s => s.DateTime >= ExpenseDataService.StartDate && s.DateTime <= ExpenseDataService.EndDate) :
-            ExpenseDataService.CurrentExpenseData;
-        incomeD = commonData.Where(s => s.TransactionType == "Income").ToList();
-        incomeRS = incomeD.Sum(s => Convert.ToInt32(s.Amount));
-        expenseD = commonData.Where(s => s.TransactionType == "Expense").ToList();
-        expenseRS = expenseD.Sum(s => s.Amount);
-        var totalBalance = CommonService.GetCurrencyVal(incomeRS - expenseRS);
-        ExpenseDataService.UpdateCurrentBalance(totalBalance);
-    }
-
     public void Dispose()
     {
+        // Unsubscribe from service changes
+        if (ExpenseDataService != null)
+        {
+            ExpenseDataService.OnDataChanged -= OnDataChanged;
+        }
         TransactGridRef = null;
     }
 }
